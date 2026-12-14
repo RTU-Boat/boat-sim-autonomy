@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.Rendering.HighDefinition;
 
-public class buoyFloater : MonoBehaviour
+public class buoyFloaters : MonoBehaviour
 {
     [Header("References")]
     public Rigidbody rb;                 // rb Rigidbody
@@ -38,15 +38,14 @@ public class buoyFloater : MonoBehaviour
     {
         if (!rb || !water) return;
 
-        // Distributed gravity (so N floaters = total gravity)
-        // Assumes rb.useGravity = false
-        rb.AddForceAtPosition(Physics.gravity / Mathf.Max(1, floaters),
-                                transform.position,
-                                ForceMode.Acceleration);
+        if (!rb.useGravity && !rb.isKinematic)
+            rb.AddForceAtPosition(Physics.gravity / Mathf.Max(1, floaters), transform.position, ForceMode.Acceleration);
 
-        // Get water height at floater position
+        search.targetPositionWS = transform.position;
         search.startPositionWS = transform.position;
-        water.ProjectPointOnWaterSurface(search, out searchResult);
+        search.error = 0.001f;
+        search.maxIterations = 8;
+        if (!water.ProjectPointOnWaterSurface(search, out searchResult)) return;
         float waterY = searchResult.projectedPositionWS.y;
 
         float depth = waterY - transform.position.y;

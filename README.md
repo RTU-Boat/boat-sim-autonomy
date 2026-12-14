@@ -9,9 +9,7 @@ The autonomy and perception nodes live in the separate
 [`RTU-Boat/boat-autonomy`](https://github.com/RTU-Boat/boat-autonomy)
 repository.
 
-> **Current status:** early integration prototype. Boat and water physics are
-> present, but the project-specific ROS 2 bridge is not implemented yet. This
-> simulator must not be treated as a validated model of the physical vessel.
+The primary scene includes differential thrust, a Windows ROS 2 bridge, a front RGB-D sensor, and repeatable validation trials. Calibration against the loaded physical vessel requires water-test measurements.
 
 ## Requirements
 
@@ -75,17 +73,16 @@ both scenes to diverge.
 
 ## Current controls
 
-Depending on which movement component is attached to the vessel in the active
-scene:
+In the primary scene, use the arrows for throttle and steering, drag the left mouse button to orbit, scroll to zoom, and press C to switch views. The onboard sensor renders independently of the selected view.
 
-- Up/Down arrows: forward and reverse
-- Left/Right arrows: steering or in-place rotation
-- Left mouse drag: orbit the follow camera
-- Mouse wheel: zoom
-- `C`: cycle configured cameras
-
-The current movement scripts are intended for simulator development only. Their
-forces and torque values have not been identified against the physical boat.
+| Play-mode key | Trial |
+| --- | --- |
+| F5 | Two motion runs with neutral float, straight acceleration, coast, turn, and tilt release |
+| F6 | Three calm-water gate missions followed by three at 0.25 m/s lateral current |
+| F7 | Replay timestamped motor efforts from the Boat Trial component's Replay Csv path |
+| F8 | One buoy centered, left and right, then centered under low backlighting and partial occlusion |
+| F9 | Drop the hull from 2 m above its start height, let it settle, then tilt and release |
+| F10 | Interrupt odometry, suppress incoming commands, and disable autonomous mode during a straight leg |
 
 ## Project structure
 
@@ -109,62 +106,41 @@ Important project scripts:
 | `Floaters.cs` | Distributed vessel buoyancy and water damping |
 | `buoyFloaters.cs` | Buoy flotation and damping |
 | `Movement.cs` | Differential motor-position force prototype |
-| `BoatSimpleDifferential.cs` | Simplified force/torque movement prototype |
+| `BoatSimpleDifferential.cs` | Manual and velocity-feedback control of the two motor forces |
 | `BoatCameraFollow.cs` | Orbiting boat camera |
 | `CameraCycle.cs` | Switches between configured cameras |
-| `ROS2.cs` | Reserved for the project ROS bridge; currently empty |
+| `ROS2.cs` | ROS mode, velocity demands, odometry and test mission publishing |
+| `BoatSensor.cs` | Paired RGB and optical-axis depth images |
+| `BoatTrial.cs` | Scenario resets, actuator replay and ground-truth traces |
 
-## ROS 2 integration target
+## Running the validation trials
 
-The simulator and the physical vessel should expose the same autonomy-facing
-contract. The planned first simulator interface uses only standard ROS messages.
+1. **Capture the original baseline.** From this repository run `python validation/prepare_baseline.py ../boat-baseline` with a new output directory. Open the exported Unity project, select OutdoorsScene and enter Play for 65 simulation seconds. The exporter uses revision `68bd95b`, resolves its script naming conflict, substitutes a timed arrow-key sequence, and records two runs using the original forces. The Unity Console prints the baseline directory.
+2. **Build the current ROS packages.** From a sourced Humble workspace containing the companion repository, run `colcon build --packages-up-to boat_control py_aiproc` and source the resulting install setup. Install the companion Python model requirements in the ROS environment.
+3. **Start the two nodes in separate terminals.** Run `ros2 launch boat_control waypoint_controller.launch.py`. Run `ros2 run py_aiproc ai --ros-args -p model_dir:=/absolute/path/to/boat-autonomy/models -p detections_csv:=/absolute/path/to/new-detections.csv`. The output CSV uses a new filename per recording. Use the same ROS domain for the nodes and Unity. Use the normal ROS wall clock.
+4. **Open the current OutdoorsScene on Windows.** Enter Play and focus the Game view. F5, F7 and F9 work without ROS. For F6, F8 and F10, allow DDS discovery first. A gate crosses world X = 8 m between markers centered at Z = ±2 m. The two waypoints take the hull through the opening and then left. Every series resets the hull, motor targets and trial clock. The gate series additionally reloads the waypoint mission. Cross-current acts on submerged hull drag. Each gate run ends at rest or at the 90 s simulation-time limit.
+5. **Score the output.** The Console prints the trial directory under Unity's persistent data path. Run `python score_trials.py PATH_TO_TRIAL --detections PATH_TO_DETECTIONS_CSV`. Omit the detection argument for motion-only trials. Each run has settings, a trajectory, and a camera truth CSV. F10 also writes interruption-to-neutral times or a timeout phase in `link.csv`.
 
-Published by Unity:
+### Measurements and calibration
 
-| Topic | Type | Purpose |
+The trajectory includes simulation seconds, last odometry ROS timestamp, pose quaternion, world linear and angular velocity, both applied motor efforts, controller status, and water depth at the bow and stern probes. Gate clearance approximates the hull with its rendered local bounding box and each buoy with a horizontal radius. Score the full hull crossing and minimum estimated clearance together. A missing stopping-distance value means the trace did not record sustained rest after mission completion. Compare the first four seconds of unpowered drift across the calm and current runs.
+
+The camera check uses the saved front mount, a 640 × 384 image, and a provisional 90° horizontal field of view. Adjust mount, resolution and field of view from the onboard calibration, and match the perception node's `horizontal_fov_deg` parameter. Bearing is positive to image right. Depth is along the optical axis. Truth uses projected marker centers inside the image. A surface measurement can therefore be closer than the center by part of the buoy radius. F8 records three unobstructed runs followed by a low backlight run and a partially occluded run. Inspect real buoy photographs from matching distances for the same failure cases. The report counts unprocessed frames separately from missed detections and gives signed bearing, optical-axis depth, and horizontal range errors.
+
+For measured motor replay, enter a CSV with the header `time_s,port,starboard`, increasing seconds and normalized efforts in [-1,1]. Commands hold until the next sample. End the recording with a neutral sample and allow for coast-down. For a motion series, pass `--baseline PATH_TO_BASELINE` to compare speed with the original traces. For motor replay, use `--measured VESSEL.csv` with elapsed seconds and horizontal velocity components in columns `t,vx,vz`. Align both recordings at the first motor command. The scorer interpolates over the shared time interval and reports speed RMSE. Compare coast distance and late-turn diameter with the real trial, then validate on a second recording. Set acceptance limits from measurements on the loaded vessel.
+
+### ROS interface
+
+| Topic | Message | Behavior |
 | --- | --- | --- |
-| `/boat/state/odometry` | `nav_msgs/msg/Odometry` | Boat pose and velocity in a local metric frame |
-| `/camera/rgb/image_raw` | `sensor_msgs/msg/Image` | Simulated RGB camera image |
-| `/camera/depth/image_raw` | `sensor_msgs/msg/Image` | Simulated depth image in metric units |
-| `/clock` | `rosgraph_msgs/msg/Clock` | Simulation time when ROS simulated time is enabled |
+| /boat/state/odometry | nav_msgs/Odometry | Pose in odom and twist in base_link, published each physics tick |
+| /boat/cmd_vel_autonomy | geometry_msgs/Twist | Forward m/s and left yaw rad/s. A zero command releases thrust. Commands expire after 0.5 s of wall time. |
+| /boat/mode/autonomous | std_msgs/Bool | Selects ROS or manual motor control and clears previous demands on change |
+| /boat/mission/waypoints | nav_msgs/Path | Waypoints in odom, issued by the trial runner |
+| /boat/autonomy/status | std_msgs/String | Controller state recorded with the motor outputs |
+| /rgb, /depth | sensor_msgs/Image | Same capture stamp and optical frame, rgb8 and little-endian 16UC1 millimetres. Zero depth is invalid. |
 
-Subscribed by Unity:
-
-| Topic | Type | Purpose |
-| --- | --- | --- |
-| `/boat/cmd_vel_autonomy` | `geometry_msgs/msg/Twist` | Requested surge speed and yaw rate |
-
-Coordinate frames, timestamps, image encodings, units, and command timeout
-behavior must be explicitly tested. Unity uses a left-handed Y-up coordinate
-system while ROS conventionally uses a right-handed coordinate system, so pose
-and rotation values must not be copied without conversion.
-
-## Known blockers
-
-The repository is not currently ready for an end-to-end autonomy test:
-
-1. `Assets/Scripts/ROS2.cs` contains no publishers or subscribers.
-2. `BoatCameraFollow.cs` and `BoatCameraFollow-Burzujs.cs` both declare a public
-   `BoatOrbitCamera` class, which can cause a duplicate-type compilation error.
-3. Two separate movement implementations exist and no single command interface
-   owns vessel actuation.
-4. RGB, depth, odometry, and simulation clock topics are not implemented.
-5. There is no command watchdog that returns thrust to neutral when commands
-   become stale.
-6. Physics and actuator parameters have not been calibrated against water-test
-   data from the physical vessel.
-
-The first integration milestone is:
-
-```text
-Unity RGB/depth + odometry
-            ↓
-ROS 2 perception and waypoint guidance
-            ↓
-/boat/cmd_vel_autonomy
-            ↓
-Unity differential-thrust boat model
-```
+Unity X/Z/Y maps to ROS X/Y/Z for position and linear velocity. Angular vectors acquire an additional minus sign because the conversion changes handedness. The bow is local Unity +X and port is +Z. Unity uses a monotonic wall-time command watchdog. The ROS node also stops on stale odometry.
 
 ## Development rules
 

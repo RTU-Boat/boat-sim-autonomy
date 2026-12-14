@@ -622,6 +622,8 @@ GameObject:
   - component: {fileID: 683586510}
   - component: {fileID: 683586511}
   - component: {fileID: 683586512}
+  - component: {fileID: 683586513}
+  - component: {fileID: 683586514}
   m_Layer: 0
   m_Name: Boat
   m_TagString: Untagged
@@ -694,8 +696,34 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   rb: {fileID: 683586510}
   maxForwardThrust: 50
-  movingTurnTorque: 15
-  inPlaceTurnTorque: 5
+  portMotor: {fileID: 1528500606}
+  starboardMotor: {fileID: 908155907}
+--- !u!114 &683586513
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 683586508}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 315e97540406a334996ebad56b11ced4, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  front: {fileID: 1264276598}
+--- !u!114 &683586514
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 683586508}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 181b314769814c8c96376b987814bc55, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  buoys: {fileID: 1889731003}
 --- !u!64 &683586512
 MeshCollider:
   m_ObjectHideFlags: 0

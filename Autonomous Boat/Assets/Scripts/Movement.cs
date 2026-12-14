@@ -1,6 +1,6 @@
 using UnityEngine;
 
-public class BoatDifferentialArrows : MonoBehaviour
+public class Movement : MonoBehaviour
 {
     public Rigidbody Boat;
 

@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.Rendering.HighDefinition;
 
-public class Floater : MonoBehaviour
+public class Floaters : MonoBehaviour
 {
     [Header("References")]
     public Rigidbody boat;                 // Boat Rigidbody
@@ -14,8 +14,7 @@ public class Floater : MonoBehaviour
     [Tooltip("Buoyancy strength multiplier (per floater).")]
     public float displacementAmt = 1f;
 
-    [Tooltip("Total number of floaters on the boat.")]
-    public int floaters = 4;
+    public Vector3 currentVelocity; // World metres per second
 
     [Header("Water Drag")]
     [Tooltip("Linear drag applied to horizontal motion while submerged.")]
@@ -34,22 +33,21 @@ public class Floater : MonoBehaviour
     private WaterSearchParameters search;
     private WaterSearchResult searchResult;
 
+    public float SampledDepth { get; private set; }
+
     void FixedUpdate()
     {
         if (!boat || !water) return;
 
-        // Distributed gravity (so N floaters = total gravity)
-        // Assumes boat.useGravity = false
-        boat.AddForceAtPosition(Physics.gravity / Mathf.Max(1, floaters),
-                                transform.position,
-                                ForceMode.Acceleration);
-
-        // Get water height at floater position
+        search.targetPositionWS = transform.position;
         search.startPositionWS = transform.position;
-        water.ProjectPointOnWaterSurface(search, out searchResult);
+        search.error = 0.001f;
+        search.maxIterations = 8;
+        if (!water.ProjectPointOnWaterSurface(search, out searchResult)) return;
         float waterY = searchResult.projectedPositionWS.y;
 
         float depth = waterY - transform.position.y;
+        SampledDepth = depth;
 
         if (logDepth)
             Debug.Log($"{name}: depth={depth:F3}, waterY={waterY:F3}");
@@ -69,7 +67,7 @@ public class Floater : MonoBehaviour
             // --- Linear drag ---
 
             // Velocity at the floater point (more accurate than center of mass)
-            Vector3 pointVel = boat.GetPointVelocity(transform.position);
+            Vector3 pointVel = boat.GetPointVelocity(transform.position) - currentVelocity;
 
             // Horizontal damping (X/Z)
             Vector3 horizV = Vector3.ProjectOnPlane(pointVel, Vector3.up);

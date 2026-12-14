@@ -1,6 +1,6 @@
 using UnityEngine;
 
-public class CameraSwitcher : MonoBehaviour
+public class CameraCycle : MonoBehaviour
 {
     public Camera[] cameras;   // assign in Inspector
     private int currentIndex = 0;
